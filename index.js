@@ -126,9 +126,9 @@ async function startBot() {
 
     if (msg.chat.type !== 'private') return;
 
-      const chatId = msg.chat.id;
-      const text = getText(msg);
-      const session = sessions.get(chatId);
+     if (msg.chat.type !== 'private') return;
+
+const session = sessions.get(chatId);
 
       if (text === '/start' || text === '🏠 Asosiy menyu') {
         sessions.delete(chatId);
