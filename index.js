@@ -66,6 +66,10 @@ function makeReportId() {
 function getText(msg) {
   return (msg.text || msg.caption || '').trim();
 }
+function extractReportId(text) {
+  const match = String(text).match(/#?(UF-\d{4})/i);
+  return match ? match[1].toUpperCase() : null;
+}
 
 function menuText() {
   return (
@@ -80,9 +84,47 @@ async function startBot() {
 
   const bot = new TelegramBot(TOKEN, { polling: true });
 
-  bot.on('message', async (msg) => {
-    try {
-      if (!msg.chat || msg.chat.type !== 'private') return;
+ bot.on('message', async (msg) => {
+  try {
+    if (!msg.chat) return;
+
+    const chatId = msg.chat.id;
+    const text = getText(msg);
+
+    // Admin guruhdan foydalanuvchiga javob yuborish
+    if (String(chatId) === String(ADMIN_CHAT_ID) && text.startsWith('/reply')) {
+      const replyText = text.replace(/^\/reply(@\w+)?\s*/i, '').trim();
+
+      if (!msg.reply_to_message) {
+        return bot.sendMessage(chatId, 'Javob yuborish uchun murojaat xabariga reply qilib yozing:\n\n/reply javob matni');
+      }
+
+      if (!replyText) {
+        return bot.sendMessage(chatId, 'Javob matnini yozing. Masalan:\n\n/reply Murojaatingiz ko‘rib chiqildi.');
+      }
+
+      const originalText = msg.reply_to_message.text || msg.reply_to_message.caption || '';
+      const reportId = extractReportId(originalText);
+
+      if (!reportId) {
+        return bot.sendMessage(chatId, 'Murojaat raqami topilmadi. Iltimos, aynan murojaat xabariga reply qiling.');
+      }
+
+      const report = reports.get(reportId);
+
+      if (!report || !report.userChatId) {
+        return bot.sendMessage(chatId, 'Ushbu murojaat bo‘yicha foydalanuvchi topilmadi. Bot qayta ishga tushgan bo‘lishi mumkin.');
+      }
+
+      await bot.sendMessage(
+        report.userChatId,
+        `📬 UWEDFORCE javobi\n\nMurojaat raqami: #${reportId}\n\n${replyText}`
+      );
+
+      return bot.sendMessage(chatId, `✅ Javob #${reportId} murojaat egasiga yuborildi.`);
+    }
+
+    if (msg.chat.type !== 'private') return;
 
       const chatId = msg.chat.id;
       const text = getText(msg);
@@ -176,21 +218,24 @@ async function startBot() {
         const reportText = text || 'Rasm yuborildi.';
         const photo = msg.photo ? msg.photo[msg.photo.length - 1].file_id : null;
 
-        reports.set(reportId, {
-          id: reportId,
-          category: session.category,
-          place: session.place,
-          text: reportText,
-          status: 'Yangi'
-        });
+      reports.set(reportId, {
+  id: reportId,
+  userChatId: chatId,
+  category: session.category,
+  place: session.place,
+  text: reportText,
+  status: 'Yangi'
+});
 
         const adminText =
-          `📩 Yangi anonim murojaat\n\n` +
-          `Raqam: #${reportId}\n` +
-          `Yo‘nalish: ${session.category}\n` +
-          `Joy: ${session.place}\n` +
-          `Holat: Yangi\n\n` +
-          `Murojaat:\n${reportText}`;
+  `📩 Yangi anonim murojaat\n\n` +
+  `Raqam: #${reportId}\n` +
+  `Yo‘nalish: ${session.category}\n` +
+  `Joy: ${session.place}\n` +
+  `Holat: Yangi\n\n` +
+  `Murojaat:\n${reportText}\n\n` +
+  `Javob yuborish uchun shu xabarga reply qilib yozing:\n` +
+  `/reply javob matni`;
 
         if (photo) {
           await bot.sendPhoto(ADMIN_CHAT_ID, photo, {
